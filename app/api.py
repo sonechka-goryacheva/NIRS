@@ -913,6 +913,72 @@ CATEGORIES = {
 PLATFORMS = ["linux", "mac", "windows", "unix", "cross"]
 
 
+def parse_llm_response(markdown: str) -> dict:
+    """Парсит Markdown от нейронки: вступление, карточки, человекочитаемые источники."""
+    if not markdown:
+        return {"commands": [], "intro": "", "sources": []}
+
+    CATEGORY_MAP = {
+        "linux": ("linux", "unix"), "mac": ("mac", "mac"),
+        "windows": ("windows", "windows"), "git": ("git", "cross"),
+        "docker": ("docker", "cross"), "sql": ("sql", "cross"),
+        "python": ("python", "cross"), "network": ("network", "cross"),
+        "powershell": ("powershell", "windows"), "team": ("team", "cross"),
+        "my": ("my", "cross"),
+    }
+
+    import re
+    blocks = markdown.split('## ')
+    # всё, что до первого ## — это вступление-перефраз
+    intro = blocks[0].strip() if blocks else ""
+    commands = []
+
+    for block in blocks[1:]:
+        if not block.strip():
+            continue
+        lines = block.split('\n')
+        name = lines[0].strip()
+        command, description, examples, source_id = '', '', [], ''
+
+        for line in lines[1:]:
+            line = line.strip()
+            if line.startswith('**Команда:**'):
+                m = re.search(r'\*\*Команда:\*\*\s*`([^`]+)`', line)
+                if m: command = m.group(1)
+            elif line.startswith('**Описание:**'):
+                description = line.replace('**Описание:**', '').strip()
+            elif line.startswith('- '):
+                examples.append(line[2:].strip())
+            elif line.startswith('**Источники:**'):
+                m = re.search(r'\[([^\]]+)\]', line)
+                if m: source_id = m.group(1)
+
+        category, platform = "cross", "cross"
+        if source_id and "-" in source_id:
+            prefix = source_id.split("-")[0].lower()
+            if prefix in CATEGORY_MAP:
+                category, platform = CATEGORY_MAP[prefix]
+
+        if name and (command or description):
+            commands.append({
+                "id": source_id or f"llm-{len(commands)}",
+                "name": name, "command": command, "description": description,
+                "examples": examples[:3], "category": category, "platform": platform,
+            })
+
+    # человекочитаемые источники: "Linux · Удаление файлов и папок"
+    sources = [{
+        "id": c["id"],
+        "name": c["name"],
+        "category": c["category"],
+        "label": f"{CATEGORIES.get(c['category'], c['category'])} · {c['name']}",
+    } for c in commands if c["id"] and c["id"] != f"llm-{commands.index(c)}"]
+
+    return {"commands": commands, "intro": intro, "sources": sources}
+
+
+
+
 def now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -1300,7 +1366,7 @@ async def my_delete_all(request: Request):
 
 
 def search_and_answer(query: str, user_login: Optional[str], chat_history: list[dict] = None) -> dict:
-    """Поиск + LLM для чата с учётом уточнений и жалоб."""
+    """Поиск + LLM: нейронка возвращает Markdown со всеми данными."""
     if chat_history is None:
         chat_history = []
 
@@ -1309,27 +1375,20 @@ def search_and_answer(query: str, user_login: Optional[str], chat_history: list[
 
     q_low = query.lower().strip()
 
-    # --- Жалобы и уточнения: не ищем заново, берём команды из прошлого ответа ---
+    # --- Жалобы и уточнения (без изменений) ---
     complaint_words = ("не работает", "не получается", "ничего не получается", "твои команды",
                        "не то", "другую", "другой", "другая", "еще", "ещё", "предпоследнюю",
                        "последнюю", "альтернатив", "вариант", "не подошло", "не подходит")
     is_followup = any(k in q_low for k in complaint_words)
 
     if is_followup and chat_history:
-        # Ищем последний ответ ассистента с командами
         last_reply = None
-        prev_query = None
         for m in reversed(chat_history):
             if m["role"] == "assistant" and m.get("reply", {}).get("commands"):
                 last_reply = m["reply"]
                 break
-        for m in reversed(chat_history):
-            if m["role"] == "user":
-                prev_query = m["text"]
-                break
 
         if last_reply and last_reply.get("commands"):
-            # Для «предпоследнюю» / «последнюю» — берём нужную команду из истории
             if "предпоследнюю" in q_low:
                 prev_commands = []
                 for m in chat_history:
@@ -1338,7 +1397,7 @@ def search_and_answer(query: str, user_login: Optional[str], chat_history: list[
                 target = prev_commands[-2] if len(prev_commands) >= 2 else prev_commands[-1] if prev_commands else None
                 if target:
                     text = ask_llm(query, [target], history=chat_history, kind="found")
-                    return {"type": "found", "commands": [target], "related": [], "text": text}
+                    return {"type": "found", "commands": [target], "related": [], "text": text, "markdown": text}
                 return {"type": "not_found", "commands": [], "related": [],
                         "message": "Предпоследней команды в истории нет.",
                         "text": "Предпоследней команды в истории нет."}
@@ -1351,12 +1410,11 @@ def search_and_answer(query: str, user_login: Optional[str], chat_history: list[
                 target = prev_commands[-1] if prev_commands else None
                 if target:
                     text = ask_llm(query, [target], history=chat_history, kind="found")
-                    return {"type": "found", "commands": [target], "related": [], "text": text}
+                    return {"type": "found", "commands": [target], "related": [], "text": text, "markdown": text}
 
-            # Для «не то», «другую», «ещё» — показываем те же команды, LLM переформулирует
             text = ask_llm(query, last_reply["commands"], history=chat_history, kind="found")
             return {"type": "found", "commands": last_reply["commands"],
-                    "related": last_reply.get("related", []), "text": text}
+                    "related": last_reply.get("related", []), "text": text, "markdown": text}
 
     # --- Обычный поиск ---
     result = searcher.answer(query, top_k=3)
@@ -1371,12 +1429,28 @@ def search_and_answer(query: str, user_login: Optional[str], chat_history: list[
             if my_matches:
                 result["commands"] = (my_matches[:3] + result["commands"])[:3]
 
-    text = ask_llm(query, result["commands"], history=chat_history, kind=result["type"])
+       # Нейронка генерирует Markdown
+        text = ask_llm(query, result["commands"], history=chat_history, kind=result["type"])
+
+    # отказ ловим и по маркеру, и по фразе из промпта
+    is_refusal = text and ("REFUSE" in text.upper() or "Я IT-справочник" in text)
+    is_empty_search = not result["commands"]
+
+    if is_empty_search or is_refusal:
+        return {"type": "not_found", "commands": [], "related": [],
+                "text": "", "markdown": None, "intro": "", "sources": []}
+
+    parsed = parse_llm_response(text)
+    commands = parsed["commands"] or result["commands"][:3]
+
     return {
         "type": result["type"],
-        "commands": result["commands"],
-        "related": result.get("related", []),
-        "text": text,
+        "commands": commands,
+        "related": [],
+        "text": "",
+        "markdown": None,
+        "intro": parsed["intro"],   # ← вступление
+        "sources": parsed["sources"],  # ← источники
     }
 
 

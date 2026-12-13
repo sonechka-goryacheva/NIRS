@@ -12,7 +12,7 @@ const codeLine = (text, label) =>
 export function commandCard(c, { tags = false } = {}) {
   const article = c.category === "team";
   const examples = (c.examples || []).slice(0, 3);
-  return `<article class="cmd-card">
+    return `<article class="cmd-card" data-src-id="${esc(c.id)}">
     <header class="cmd-head">
       <h3 class="cmd-name">${esc(c.name)}</h3>
       <div class="cmd-tags">

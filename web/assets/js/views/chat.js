@@ -551,10 +551,7 @@ function fillReply(node, reply) {
     }
 
     // 3. Логика для "Команда не найдена"
-    // Проверяем типы not_found или nothing
     if (reply.type === "not_found" || reply.type === "nothing") {
-        // ВАЖНО: Мы НЕ добавляем textBlock здесь, чтобы избежать дублирования.
-        // Берем сообщение из reply.message (оно приходит от сервера внутри этого типа).
         const warnText = reply.message || "Подходящая команда не найдена. Попробуйте описать задачу иначе — например, укажите операционную систему.";
         
         body.innerHTML = 
@@ -565,22 +562,24 @@ function fillReply(node, reply) {
                     <line x1="12" y1="17" x2="12.01" y2="17"></line>
                 </svg>
                 <span>${esc(warnText)}</span>
-             </div>` +
-            // Если есть какие-то частичные совпадения (commands), показываем их ниже
-            (reply.commands || []).map((c) => commandCard(c)).join(" ");
+             </div>`;
         return;
     }
 
-    // 4. Обычный успешный ответ
-    // Здесь textBlock нужен, так как это нормальное объяснение команды
-    const textBlock = reply.text
-        ? `<div class="llm-text" style="margin:0 0 12px;line-height:1.5;white-space:pre-wrap;">${esc(reply.text)}</div>`
-        : "";
+    // ✅ 4. Успешный ответ: вступление + карточки + кликабельные источники
+    const intro = reply.intro
+        ? `<div class="llm-intro">${esc(reply.intro)}</div>` : "";
+    const cards = (reply.commands || []).map((c) => commandCard(c)).join(" ");
 
-    const rel = reply.related || [];
-    body.innerHTML = textBlock +
-        reply.commands.map((c) => commandCard(c)).join(" ") +
-        (rel.length ? `<div class="related">Похожие: ${rel.map((c) => `<button type="button" class="chip chip-mono" data-related="${esc(JSON.stringify(c))}">${esc(c.command)}</button>`).join("")}</div>` : "");
+    let sourcesHtml = "";
+    if (reply.sources && reply.sources.length) {
+        const links = reply.sources.map((s) =>
+            `<a href="#" class="source-link" data-target="${esc(s.id)}">${esc(s.label)}</a>`
+        ).join(" · ");
+        sourcesHtml = `<div class="sources-block"><span class="sources-title">Источники:</span> ${links}</div>`;
+    }
+
+    body.innerHTML = intro + cards + sourcesHtml;
 }
 
 async function send() {
@@ -613,3 +612,19 @@ async function send() {
     thread.scrollTo({ top, behavior: "smooth" });
   }
 }
+
+
+// Обработчик клика по источникам — скролл к карточке + подсветка
+document.addEventListener("click", (e) => {
+    const link = e.target.closest(".source-link");
+    if (!link) return;
+    e.preventDefault();
+    const target = link.dataset.target;
+    const scope = link.closest(".bot-body") || document;
+    const card = scope.querySelector(`.cmd-card[data-src-id="${target}"]`);
+    if (card) {
+        card.scrollIntoView({ behavior: "smooth", block: "center" });
+        card.classList.add("highlight");
+        setTimeout(() => card.classList.remove("highlight"), 1500);
+    }
+});
