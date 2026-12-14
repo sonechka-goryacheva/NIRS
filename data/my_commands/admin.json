@@ -1,0 +1,65 @@
+[
+  {
+    "id": "my-5943",
+    "category": "my",
+    "name": "Создать новую сессию tmux",
+    "command": "tmux new-session -s <session_name>",
+    "description": "Создаёт новую именованную сессию tmux и подключается к ней. Если имя не указано, генерируется автоматически (0, 1, 2...).",
+    "examples": [
+      "tmux new-session -s dev",
+      "tmux new-session -s production -d",
+      "tmux new -s myapp"
+    ],
+    "tags": [
+      "tmux",
+      "сессия",
+      "терминал",
+      "мультиплексор",
+      "новая сессия",
+      "создать"
+    ],
+    "platform": "cross"
+  },
+  {
+    "id": "my-7786",
+    "category": "my",
+    "name": "Список активных сессий tmux",
+    "command": "tmux list-sessions",
+    "description": "Выводит список всех активных сессий tmux с информацией о количестве окон, размере и времени создания.",
+    "examples": [
+      "tmux list-sessions",
+      "tmux ls",
+      "tmux list-sessions -F '#{session_name}: #{session_windows} windows'"
+    ],
+    "tags": [
+      "tmux",
+      "сессия",
+      "список",
+      "просмотр",
+      "активные",
+      "ls"
+    ],
+    "platform": "cross"
+  },
+  {
+    "id": "my-7298",
+    "category": "my",
+    "name": "Завершить сессию tmux",
+    "command": "tmux kill-session -t <session_name>",
+    "description": "Принудительно завершает указанную сессию tmux и все её процессы. Все окна и панели внутри сессии будут закрыты.",
+    "examples": [
+      "tmux kill-session -t dev",
+      "tmux kill-session -a -t production",
+      "tmux kill-server"
+    ],
+    "tags": [
+      "tmux",
+      "сессия",
+      "завершить",
+      "удалить",
+      "kill",
+      "остановить"
+    ],
+    "platform": "cross"
+  }
+]

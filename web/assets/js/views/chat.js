@@ -576,7 +576,7 @@ function fillReply(node, reply) {
         const links = reply.sources.map((s) =>
             `<a href="#" class="source-link" data-target="${esc(s.id)}">${esc(s.label)}</a>`
         ).join(" · ");
-        sourcesHtml = `<div class="sources-block"><span class="sources-title">Источники:</span> ${links}</div>`;
+        sourcesHtml = `<div class="sources-block"><span class="sources-title">Итоговый список подходящих команд:</span> ${links}</div>`;
     }
 
     body.innerHTML = intro + cards + sourcesHtml;

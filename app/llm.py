@@ -16,6 +16,8 @@ OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b").strip()
 
 PROMPT = """Ты — строгий ассистент IT-справочника. Твоя база знаний содержит ТОЛЬКО компьютерные команды, программирование, Linux, Windows, Git, Docker, сети и базы данных.
 
+пиши "Тебе могут помочь следующие команды, введи их в терминале:" в начале каждого ответа
+
 ЗАПРОС ПОЛЬЗОВАТЕЛЯ: {query}
 
 НАЙДЕННЫЕ ДАННЫЕ (Контекст):
@@ -91,7 +93,7 @@ def build_context(docs):
             f"Описание: {d.get('description', '')}",
         ]
         # Берём ровно 3 примера применения согласно спецификации
-        examples = d.get("examples", [])[:3]
+        examples = d.get("examples", [])[:2]
         if examples:
             block.append("Примеры:")
             for ex in examples:
@@ -177,6 +179,15 @@ def ask_llm(query, docs, history=None, kind="found", stub=None):
         history = []
     if not docs:
         return NOTHING_FOUND
+
+
+    # ВРЕМЕННАЯ ОТЛАДКА
+    context = build_context(docs)
+    print(f"\n=== КОНТЕКСТ ДЛЯ LLM ===")
+    print(context)
+    print(f"=== ИСПОЛЬЗУЕТСЯ ЗАГЛУШКА: {USE_STUB} ===\n")
+        
+        
     if USE_STUB if stub is None else stub:
         return _stub_answer(query, docs, kind)
     try:
