@@ -868,7 +868,7 @@ app/api.py — FastAPI-сервер для веб-интерфейса НИРС.
 Запуск: uvicorn app.api:app --reload --port 8000
 """
 from __future__ import annotations
-
+import re
 import hashlib
 import json
 import os
@@ -877,7 +877,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
-
+from rag import SearchEngine
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
